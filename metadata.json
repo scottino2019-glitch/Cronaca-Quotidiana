@@ -1,0 +1,6 @@
+{
+  "name": "Cronaca & Redazione — CMS Giornalistico",
+  "description": "Piattaforma editoriale integrata con dashboard CMS per articoli multimediali (testo, immagini, video), categorie dinamiche e testata giornalistica aggiornata in tempo reale.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

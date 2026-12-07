@@ -1,0 +1,386 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Public newspaper identity, masthead title, theme preset, layout options, and footer metadata.",
+      "type": "object",
+      "properties": {
+        "siteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "editionLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "footerNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "themePreset": {
+          "type": "string",
+          "enum": ["atlantico", "salmone", "smeraldo", "bordeaux", "newsprint", "midnight"]
+        },
+        "showBreakingBar": {
+          "type": "boolean"
+        },
+        "showSidebarBriefs": {
+          "type": "boolean"
+        },
+        "gridColumns": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "siteName",
+        "tagline",
+        "editionLabel",
+        "location",
+        "footerNote",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized editorial staff account for the CMS dashboard.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "editor"]
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedBy", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Dynamic newsroom category created in the dashboard to organize articles and populate the site menu.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "order": {
+          "type": "number"
+        },
+        "showInMenu": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "slug",
+        "description",
+        "order",
+        "showInMenu",
+        "visibility",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Rich multimedia journalistic article with explicit homepage placement, layout order, editorial metadata, and structured media blocks.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 180
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "kicker": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "breakingLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "categorySlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "coverCaption": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "featuredVideoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "hasVideo": {
+          "type": "boolean"
+        },
+        "blocks": {
+          "type": "array"
+        },
+        "tags": {
+          "type": "array"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "authorRole": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "isLead": {
+          "type": "boolean"
+        },
+        "placementZone": {
+          "type": "string",
+          "enum": ["hero", "top_grid", "sidebar_briefs", "video_spotlight", "standard"]
+        },
+        "layoutOrder": {
+          "type": "number"
+        },
+        "showDropCap": {
+          "type": "boolean"
+        },
+        "readingTimeMinutes": {
+          "type": "number"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "subtitle",
+        "kicker",
+        "slug",
+        "categoryId",
+        "categoryName",
+        "categorySlug",
+        "coverImage",
+        "coverCaption",
+        "featuredVideoUrl",
+        "hasVideo",
+        "blocks",
+        "authorName",
+        "authorId",
+        "status",
+        "isLead",
+        "readingTimeMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Reusable editorial image or video reference stored in the CMS media library.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["image", "video"]
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300000
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "mediaType",
+        "url",
+        "caption",
+        "uploadedBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/SiteSettings"
+      },
+      "description": "Global site configuration document ('site') read publicly by visitors and updated by editorial admins."
+    },
+    "/admins/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Editorial team RBAC registry isolated from public visitor access."
+    },
+    "/categories/{categoryId}": {
+      "schema": {
+        "$ref": "#/entities/Category"
+      },
+      "description": "Dynamic journalistic categories created and ordered in the dashboard."
+    },
+    "/articles/{articleId}": {
+      "schema": {
+        "$ref": "#/entities/Article"
+      },
+      "description": "Multimedia articles; public visitors can only read documents with status == 'published'."
+    },
+    "/media/{mediaId}": {
+      "schema": {
+        "$ref": "#/entities/MediaItem"
+      },
+      "description": "Editorial media library assets restricted to authenticated administrators."
+    }
+  }
+}

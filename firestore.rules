@@ -1,0 +1,271 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email == 'scottino2019@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 1 && slug.size() <= 120 && slug.matches('^[a-z0-9-]+$');
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'siteName', 'tagline', 'editionLabel', 'location', 'footerNote', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'siteName', 'tagline', 'editionLabel', 'location', 'footerNote',
+          'themePreset', 'showBreakingBar', 'showSidebarBriefs', 'gridColumns',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 80
+        && data.tagline is string && data.tagline.size() <= 180
+        && data.editionLabel is string && data.editionLabel.size() <= 60
+        && data.location is string && data.location.size() <= 60
+        && data.footerNote is string && data.footerNote.size() <= 240
+        && (!('themePreset' in data) || data.themePreset in ['atlantico', 'salmone', 'smeraldo', 'bordeaux', 'newsprint', 'midnight'])
+        && (!('showBreakingBar' in data) || data.showBreakingBar is bool)
+        && (!('showSidebarBriefs' in data) || data.showSidebarBriefs is bool)
+        && (!('gridColumns' in data) || (data.gridColumns is number && data.gridColumns in [2, 3]))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['owner', 'editor']
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'description', 'order', 'showInMenu', 'visibility', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'description', 'order', 'showInMenu', 'visibility', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9-]+$')
+        && data.description is string && data.description.size() <= 240
+        && data.order is number && data.order >= 0 && data.order <= 999
+        && data.showInMenu is bool
+        && data.visibility == 'public'
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'subtitle', 'kicker', 'slug', 'categoryId', 'categoryName', 'categorySlug',
+          'coverImage', 'coverCaption', 'featuredVideoUrl', 'hasVideo', 'blocks',
+          'authorName', 'authorId', 'status', 'isLead', 'readingTimeMinutes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'subtitle', 'kicker', 'breakingLabel', 'slug', 'categoryId', 'categoryName', 'categorySlug',
+          'coverImage', 'coverCaption', 'featuredVideoUrl', 'hasVideo', 'blocks', 'tags',
+          'authorName', 'authorRole', 'authorId', 'status', 'isLead', 'placementZone', 'layoutOrder',
+          'showDropCap', 'readingTimeMinutes', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 180
+        && data.subtitle is string && data.subtitle.size() <= 320
+        && data.kicker is string && data.kicker.size() <= 80
+        && (!('breakingLabel' in data) || (data.breakingLabel is string && data.breakingLabel.size() <= 40))
+        && isValidSlug(data.slug)
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60
+        && data.categorySlug is string && data.categorySlug.size() >= 1 && data.categorySlug.size() <= 80 && data.categorySlug.matches('^[a-z0-9-]+$')
+        && data.coverImage is string && data.coverImage.size() <= 300000
+        && data.coverCaption is string && data.coverCaption.size() <= 220
+        && data.featuredVideoUrl is string && data.featuredVideoUrl.size() <= 500
+        && data.hasVideo is bool
+        && data.blocks is list && data.blocks.size() <= 40 && (data.blocks.size() == 0 || data.blocks[0] is map)
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 8 && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 40))))
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && (!('authorRole' in data) || (data.authorRole is string && data.authorRole.size() <= 80))
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.status in ['draft', 'published']
+        && data.isLead is bool
+        && (!('placementZone' in data) || data.placementZone in ['hero', 'top_grid', 'sidebar_briefs', 'video_spotlight', 'standard'])
+        && (!('layoutOrder' in data) || (data.layoutOrder is number && data.layoutOrder >= 0 && data.layoutOrder <= 9999))
+        && (!('showDropCap' in data) || data.showDropCap is bool)
+        && data.readingTimeMinutes is number && data.readingTimeMinutes >= 1 && data.readingTimeMinutes <= 120
+        && (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaItem(data) {
+      return data.keys().hasAll(['id', 'title', 'mediaType', 'url', 'caption', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'title', 'mediaType', 'url', 'caption', 'uploadedBy', 'createdAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.mediaType in ['image', 'video']
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 300000
+        && data.caption is string && data.caption.size() <= 220
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Collection Match Blocks
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'site' || isAdmin());
+      allow list: if isBootstrappedOwner();
+      allow create: if isValidId(settingId)
+        && settingId == 'site'
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && settingId == 'site'
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'tagline', 'editionLabel', 'location', 'footerNote',
+          'themePreset', 'showBreakingBar', 'showSidebarBriefs', 'gridColumns',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (
+        (isVerified() && request.auth.uid == uid) || isAdmin()
+      );
+      allow list: if isBootstrappedOwner();
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().uid == uid
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(uid)
+        && isBootstrappedOwner()
+        && isValidAdminUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'email']);
+      allow delete: if isValidId(uid) && isBootstrappedOwner() && uid != request.auth.uid;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public' || isBootstrappedOwner();
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().id == categoryId
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'description', 'order', 'showInMenu', 'updatedAt'
+        ]);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published'
+        || isBootstrappedOwner()
+        || (isVerified() && existing().authorId == request.auth.uid);
+      allow create: if isValidId(articleId)
+        && isAdmin()
+        && isValidArticle(incoming())
+        && incoming().id == articleId
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status == 'draft' || incoming().publishedAt == request.time)
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isValidId(articleId)
+        && isAdmin()
+        && isValidArticle(incoming())
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().status == 'draft' ||
+          (existing().status == 'published' && incoming().publishedAt == existing().publishedAt) ||
+          (existing().status == 'draft' && incoming().status == 'published' && incoming().publishedAt == request.time)
+        )
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'kicker', 'breakingLabel', 'slug', 'categoryId', 'categoryName', 'categorySlug',
+          'coverImage', 'coverCaption', 'featuredVideoUrl', 'hasVideo', 'blocks', 'tags',
+          'authorName', 'authorRole', 'status', 'isLead', 'placementZone', 'layoutOrder',
+          'showDropCap', 'readingTimeMinutes', 'publishedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId) && isAdmin();
+      allow list: if isBootstrappedOwner() || (isVerified() && existing().uploadedBy == request.auth.uid);
+      allow create: if isValidId(mediaId)
+        && isAdmin()
+        && isValidMediaItem(incoming())
+        && incoming().id == mediaId
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(mediaId)
+        && isAdmin()
+        && isValidMediaItem(incoming())
+        && incoming().id == existing().id
+        && incoming().uploadedBy == existing().uploadedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption']);
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+  }
+}
