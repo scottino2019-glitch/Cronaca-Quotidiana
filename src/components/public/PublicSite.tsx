@@ -7,11 +7,13 @@ import {
   Play,
   Search,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { Article, Category, SiteSettings } from '../../types/cms';
 import { formatItalianDate } from '../../lib/firebase';
 import { getThemeTokens } from '../../lib/themeTokens';
 import { resolvePlacementZone } from '../../hooks/useFirestoreData';
+import { ImageLightbox } from '../ImageLightbox';
 import { SafeImage } from '../SafeImage';
 import { VideoPlayer } from '../VideoPlayer';
 import { ArticleReader } from './ArticleReader';
@@ -48,6 +50,9 @@ export function PublicSite({
     null,
   );
   const [categoryPage, setCategoryPage] = useState(1);
+  const [galleryLightboxIndex, setGalleryLightboxIndex] = useState<number | null>(
+    null,
+  );
 
   const t = getThemeTokens(settings.themePreset);
   const showBreaking = settings.showBreakingBar ?? true;
@@ -178,6 +183,7 @@ export function PublicSite({
       id: string;
       url: string;
       caption: string;
+      credit?: string;
       articleTitle: string;
       articleSlug: string;
       categoryName: string;
@@ -200,6 +206,7 @@ export function PublicSite({
             id: `${art.id}_${blk.id}`,
             url: blk.url,
             caption: blk.caption || art.title,
+            credit: blk.credit,
             articleTitle: art.title,
             articleSlug: art.slug,
             categoryName: art.categoryName,
@@ -779,24 +786,32 @@ export function PublicSite({
                 </div>
               ) : (
                 <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 divide-y md:divide-y-0 md:divide-x ${t.borderRule}`}>
-                  {galleryFrames.map((frame) => (
+                  {galleryFrames.map((frame, frameIdx) => (
                     <figure
                       key={frame.id}
                       className={`p-5 border-b ${t.borderRule} group`}
                     >
                       <button
                         type="button"
-                        onClick={() => navigateWithReset(`/articolo/${frame.articleSlug}`)}
-                        className="w-full text-left block"
+                        onClick={() => setGalleryLightboxIndex(frameIdx)}
+                        aria-label={`Ingrandisci immagine: ${frame.caption}`}
+                        className={`relative w-full block aspect-video overflow-hidden border ${t.borderRule} mb-3 cursor-zoom-in`}
                       >
-                        <div className={`aspect-video overflow-hidden border ${t.borderRule} mb-3`}>
-                          <SafeImage
-                            src={frame.url}
-                            alt={frame.caption}
-                            fallbackTitle={frame.articleTitle}
-                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-                          />
-                        </div>
+                        <SafeImage
+                          src={frame.url}
+                          alt={frame.caption}
+                          fallbackTitle={frame.articleTitle}
+                          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                        />
+                        <span className="pointer-events-none absolute bottom-2.5 right-2.5 p-1.5 bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateWithReset(`/articolo/${frame.articleSlug}`)}
+                        className="w-full text-left block hover:opacity-85"
+                      >
                         <figcaption className={`text-xs ${t.accentText} font-semibold mb-1`}>
                           {frame.categoryName} · {frame.articleTitle}
                         </figcaption>
@@ -1264,6 +1279,13 @@ export function PublicSite({
           </div>
         </div>
       </footer>
+      <ImageLightbox
+        items={galleryFrames}
+        activeIndex={galleryLightboxIndex}
+        onChangeIndex={setGalleryLightboxIndex}
+        onClose={() => setGalleryLightboxIndex(null)}
+        onOpenArticle={(slug) => navigateWithReset(`/articolo/${slug}`)}
+      />
     </div>
   );
 }

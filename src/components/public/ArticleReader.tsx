@@ -1,8 +1,10 @@
-import { ArrowLeft, Film } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Film, ZoomIn } from 'lucide-react';
 import { Article, ThemePreset } from '../../types/cms';
 import { formatItalianDate } from '../../lib/firebase';
 import { renderInlineRichText } from '../../lib/richText';
 import { getThemeTokens } from '../../lib/themeTokens';
+import { ImageLightbox, LightboxImageItem } from '../ImageLightbox';
 import { SafeImage } from '../SafeImage';
 import { VideoPlayer } from '../VideoPlayer';
 
@@ -24,6 +26,44 @@ export function ArticleReader({
   onOpenCategory,
 }: ArticleReaderProps) {
   const t = getThemeTokens(themePreset);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  const lightboxItems = useMemo<LightboxImageItem[]>(() => {
+    const list: LightboxImageItem[] = [];
+    if (article.coverImage) {
+      list.push({
+        id: 'cover',
+        url: article.coverImage,
+        caption: article.coverCaption || article.title,
+      });
+    }
+    for (const blk of article.blocks) {
+      if (blk.type === 'image' && blk.url) {
+        list.push({
+          id: blk.id,
+          url: blk.url,
+          caption: blk.caption || article.title,
+          credit: blk.credit,
+        });
+      }
+      if (blk.type === 'gallery' && blk.galleryItems) {
+        blk.galleryItems.forEach((gi, idx) => {
+          list.push({
+            id: `${blk.id}_${idx}`,
+            url: gi.url,
+            caption: gi.caption || article.title,
+          });
+        });
+      }
+    }
+    return list;
+  }, [article]);
+
+  const openLightboxById = (id: string) => {
+    const idx = lightboxItems.findIndex((item) => item.id === id);
+    if (idx !== -1) setLightboxIndex(idx);
+  };
+
   const pubDate =
     formatItalianDate(article.publishedAt) ||
     formatItalianDate(article.createdAt);
@@ -106,14 +146,22 @@ export function ArticleReader({
         </figure>
       ) : article.coverImage ? (
         <figure className="max-w-4xl mx-auto mb-10">
-          <div className={`aspect-video w-full overflow-hidden ${t.surfaceBg} border ${t.borderRule}`}>
+          <button
+            type="button"
+            onClick={() => openLightboxById('cover')}
+            aria-label="Ingrandisci immagine di copertina"
+            className={`group relative block w-full aspect-video overflow-hidden ${t.surfaceBg} border ${t.borderRule} cursor-zoom-in`}
+          >
             <SafeImage
               src={article.coverImage}
               alt={article.title}
               fallbackTitle={article.title}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-300"
             />
-          </div>
+            <span className="pointer-events-none absolute bottom-3 right-3 p-2 bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+              <ZoomIn className="w-4 h-4" />
+            </span>
+          </button>
           {article.coverCaption && (
             <figcaption className={`text-xs prose-editorial italic ${t.textMuted} mt-2.5`}>
               {article.coverCaption}
@@ -124,14 +172,22 @@ export function ArticleReader({
 
       {article.featuredVideoUrl && article.coverImage && (
         <figure className="max-w-2xl mx-auto mb-10">
-          <div className={`aspect-video w-full overflow-hidden ${t.surfaceBg} border ${t.borderRule}`}>
+          <button
+            type="button"
+            onClick={() => openLightboxById('cover')}
+            aria-label="Ingrandisci immagine di copertina"
+            className={`group relative block w-full aspect-video overflow-hidden ${t.surfaceBg} border ${t.borderRule} cursor-zoom-in`}
+          >
             <SafeImage
               src={article.coverImage}
               alt={article.title}
               fallbackTitle={article.title}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-300"
             />
-          </div>
+            <span className="pointer-events-none absolute bottom-3 right-3 p-2 bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+              <ZoomIn className="w-4 h-4" />
+            </span>
+          </button>
           {article.coverCaption && (
             <figcaption className={`text-xs prose-editorial italic ${t.textMuted} mt-2`}>
               {article.coverCaption}
@@ -237,14 +293,22 @@ export function ArticleReader({
                       : 'my-8'
                 }
               >
-                <div className={`overflow-hidden ${t.surfaceBg} border ${t.borderRule}`}>
+                <button
+                  type="button"
+                  onClick={() => openLightboxById(block.id)}
+                  aria-label="Ingrandisci fotografia"
+                  className={`group relative block w-full overflow-hidden ${t.surfaceBg} border ${t.borderRule} cursor-zoom-in`}
+                >
                   <SafeImage
                     src={block.url}
                     alt={block.caption || article.title}
                     fallbackTitle={block.caption || article.title}
-                    className="w-full max-h-[560px] object-cover"
+                    className="w-full max-h-[560px] object-cover group-hover:scale-[1.01] transition-transform duration-300"
                   />
-                </div>
+                  <span className="pointer-events-none absolute bottom-3 right-3 p-2 bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                    <ZoomIn className="w-4 h-4" />
+                  </span>
+                </button>
                 {(block.caption || block.credit) && (
                   <figcaption className={`text-xs prose-editorial italic ${t.textMuted} mt-2 flex justify-between gap-4`}>
                     <span>{block.caption}</span>
@@ -273,13 +337,21 @@ export function ArticleReader({
               >
                 {items.map((item, idx) => (
                   <figure key={idx}>
-                    <div className={`aspect-[4/3] overflow-hidden ${t.surfaceBg} border ${t.borderRule}`}>
+                    <button
+                      type="button"
+                      onClick={() => openLightboxById(`${block.id}_${idx}`)}
+                      aria-label={`Ingrandisci foto ${idx + 1}`}
+                      className={`group relative block w-full aspect-[4/3] overflow-hidden ${t.surfaceBg} border ${t.borderRule} cursor-zoom-in`}
+                    >
                       <SafeImage
                         src={item.url}
                         alt={item.caption || article.title}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
                       />
-                    </div>
+                      <span className="pointer-events-none absolute bottom-2.5 right-2.5 p-1.5 bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </span>
+                    </button>
                     {item.caption && (
                       <figcaption className={`text-xs prose-editorial italic ${t.textMuted} mt-1.5`}>
                         {item.caption}
@@ -413,6 +485,12 @@ export function ArticleReader({
           </div>
         </section>
       )}
+      <ImageLightbox
+        items={lightboxItems}
+        activeIndex={lightboxIndex}
+        onChangeIndex={setLightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+      />
     </article>
   );
 }
