@@ -33,6 +33,34 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   updatedBy: '',
 };
 
+const SETTINGS_CACHE_KEY = 'cms_site_settings_v1';
+
+function readCachedSettings(): SiteSettings | null {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SiteSettings>;
+    if (!parsed || typeof parsed.siteName !== 'string' || !parsed.siteName.trim()) {
+      return null;
+    }
+    return {
+      ...DEFAULT_SITE_SETTINGS,
+      ...parsed,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSettings(settings: SiteSettings): void {
+  try {
+    const { updatedAt: _omit, ...serializable } = settings;
+    window.localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(serializable));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 function toMillis(ts: unknown): number {
   if (!ts) return 0;
   if (ts instanceof Timestamp) return ts.toMillis();
@@ -109,7 +137,13 @@ export function useAuthAdminState() {
 }
 
 export function usePublicSiteData() {
-  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [cachedInitial] = useState<SiteSettings | null>(() => readCachedSettings());
+  const [settings, setSettings] = useState<SiteSettings>(
+    cachedInitial ?? DEFAULT_SITE_SETTINGS,
+  );
+  const [settingsReady, setSettingsReady] = useState<boolean>(
+    Boolean(cachedInitial),
+  );
   const [categories, setCategories] = useState<Category[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
@@ -129,13 +163,16 @@ export function usePublicSiteData() {
       doc(db, 'settings', 'site'),
       (snap) => {
         if (snap.exists()) {
-          setSettings({
+          const resolved: SiteSettings = {
             ...DEFAULT_SITE_SETTINGS,
             ...(snap.data() as Partial<SiteSettings>),
-          });
+          };
+          setSettings(resolved);
+          writeCachedSettings(resolved);
         } else {
           setSettings(DEFAULT_SITE_SETTINGS);
         }
+        setSettingsReady(true);
         settingsLoaded = true;
         markLoaded();
       },
@@ -189,7 +226,7 @@ export function usePublicSiteData() {
     };
   }, []);
 
-  return { settings, categories, articles, loading };
+  return { settings, settingsReady, categories, articles, loading };
 }
 
 export function useDashboardData(
@@ -197,7 +234,13 @@ export function useDashboardData(
   isAdmin: boolean,
   isOwner: boolean,
 ) {
-  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [cachedInitial] = useState<SiteSettings | null>(() => readCachedSettings());
+  const [settings, setSettings] = useState<SiteSettings>(
+    cachedInitial ?? DEFAULT_SITE_SETTINGS,
+  );
+  const [settingsReady, setSettingsReady] = useState<boolean>(
+    Boolean(cachedInitial),
+  );
   const [categories, setCategories] = useState<Category[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
   const [media, setMedia] = useState<MediaItem[]>([]);
@@ -218,13 +261,16 @@ export function useDashboardData(
       doc(db, 'settings', 'site'),
       (snap) => {
         if (snap.exists()) {
-          setSettings({
+          const resolved: SiteSettings = {
             ...DEFAULT_SITE_SETTINGS,
             ...(snap.data() as Partial<SiteSettings>),
-          });
+          };
+          setSettings(resolved);
+          writeCachedSettings(resolved);
         } else {
           setSettings(DEFAULT_SITE_SETTINGS);
         }
+        setSettingsReady(true);
       },
       (err) => handleFirestoreError(err, OperationType.GET, 'settings/site'),
     );
@@ -327,5 +373,5 @@ export function useDashboardData(
     };
   }, [userUid, isAdmin, isOwner]);
 
-  return { settings, categories, articles, media, admins, loading };
+  return { settings, settingsReady, categories, articles, media, admins, loading };
 }

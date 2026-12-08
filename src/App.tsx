@@ -44,6 +44,7 @@ function DashboardShell({
     useAuthAdminState();
   const {
     settings,
+    settingsReady,
     categories,
     articles,
     media,
@@ -52,8 +53,9 @@ function DashboardShell({
   } = useDashboardData(user, isAdmin, isOwner);
 
   useEffect(() => {
+    if (!settingsReady) return;
     document.title = `Redazione · ${settings.siteName}`;
-  }, [settings.siteName]);
+  }, [settings.siteName, settingsReady]);
 
   return (
     <DashboardApp
@@ -80,10 +82,12 @@ function PublicShell({
   pathname: string;
   onNavigate: (path: string) => void;
 }) {
-  const { settings, categories, articles, loading } = usePublicSiteData();
+  const { settings, settingsReady, categories, articles, loading } =
+    usePublicSiteData();
   const route = parsePublicRoute(pathname);
 
   useEffect(() => {
+    if (!settingsReady) return;
     if (route.view === 'article') {
       const found = articles.find((a) => a.slug === route.slug);
       document.title = found
@@ -101,11 +105,12 @@ function PublicShell({
     } else {
       document.title = `${settings.siteName} — Testata Giornalistica`;
     }
-  }, [route, articles, categories, settings.siteName]);
+  }, [route, articles, categories, settings.siteName, settingsReady]);
 
   return (
     <PublicSite
       settings={settings}
+      settingsReady={settingsReady}
       categories={categories}
       articles={articles}
       loading={loading}

@@ -27,6 +27,7 @@ export type PublicRoute =
 
 interface PublicSiteProps {
   settings: SiteSettings;
+  settingsReady?: boolean;
   categories: Category[];
   articles: Article[];
   loading: boolean;
@@ -38,6 +39,7 @@ const ITEMS_PER_PAGE = 9;
 
 export function PublicSite({
   settings,
+  settingsReady = true,
   categories,
   articles,
   loading,
@@ -278,7 +280,7 @@ export function PublicSite({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between text-xs">
             <div className={`flex items-center gap-3 truncate ${t.mastheadSubtext}`}>
               <span className="tabular-nums whitespace-nowrap">{todayFormatted}</span>
-              {settings.editionLabel && (
+              {settingsReady && settings.editionLabel && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="hidden sm:inline whitespace-nowrap">
@@ -286,7 +288,7 @@ export function PublicSite({
                   </span>
                 </>
               )}
-              {settings.location && (
+              {settingsReady && settings.location && (
                 <>
                   <span aria-hidden="true" className="hidden md:inline">
                     ·
@@ -311,20 +313,29 @@ export function PublicSite({
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 text-center">
-          <a
-            href="/"
-            onClick={(e) => {
-              e.preventDefault();
-              navigateWithReset('/');
-            }}
-            className={`inline-block font-editorial text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight ${t.mastheadText} hover:opacity-90 transition-opacity`}
-          >
-            {settings.siteName}
-          </a>
-          {settings.tagline && (
-            <p className={`mt-1.5 prose-editorial text-sm sm:text-base ${t.mastheadSubtext} max-w-2xl mx-auto`}>
-              {settings.tagline}
-            </p>
+          {settingsReady ? (
+            <>
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateWithReset('/');
+                }}
+                className={`inline-block font-editorial text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight ${t.mastheadText} hover:opacity-90 transition-opacity`}
+              >
+                {settings.siteName}
+              </a>
+              {settings.tagline && (
+                <p className={`mt-1.5 prose-editorial text-sm sm:text-base ${t.mastheadSubtext} max-w-2xl mx-auto`}>
+                  {settings.tagline}
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-col items-center gap-2.5 py-2" aria-hidden="true">
+              <div className="h-10 sm:h-12 w-72 sm:w-96 bg-white/10 animate-pulse" />
+              <div className="h-4 w-64 sm:w-80 bg-white/10 animate-pulse" />
+            </div>
           )}
         </div>
 
@@ -1236,12 +1247,21 @@ export function PublicSite({
       <footer className={`${t.footerBg} ${t.footerText} border-t border-white/10 mt-auto`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="max-w-xl">
-            <p className="font-editorial text-xl font-bold text-white">
-              {settings.siteName}
-            </p>
-            <p className="text-xs mt-1 leading-relaxed">
-              {settings.footerNote}
-            </p>
+            {settingsReady ? (
+              <>
+                <p className="font-editorial text-xl font-bold text-white">
+                  {settings.siteName}
+                </p>
+                <p className="text-xs mt-1 leading-relaxed">
+                  {settings.footerNote}
+                </p>
+              </>
+            ) : (
+              <div className="space-y-2" aria-hidden="true">
+                <div className="h-6 w-48 bg-white/10 animate-pulse" />
+                <div className="h-3.5 w-72 bg-white/10 animate-pulse" />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
