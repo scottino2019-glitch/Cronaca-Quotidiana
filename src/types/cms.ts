@@ -7,6 +7,7 @@ export type ArticleBlockType =
   | 'image'
   | 'gallery'
   | 'video'
+  | 'html'
   | 'divider';
 
 export type PlacementZone =
@@ -42,6 +43,7 @@ export interface ArticleBlock {
   align?: 'left' | 'justify' | 'center';
   listStyle?: 'bullet' | 'numbered';
   aspectRatio?: '16:9' | '4:3';
+  frameHeight?: 'compact' | 'medium' | 'tall' | 'full';
   galleryColumns?: 2 | 3;
   galleryItems?: GalleryPhotoItem[];
 }
@@ -179,6 +181,7 @@ export const CMS_LIMITS = {
   AUTHOR_ROLE_MAX: 80,
   MEDIA_TITLE_MAX: 120,
   MEDIA_URL_MAX: 300000,
+  HTML_CONTENT_MAX: 750000,
 } as const;
 
 export const BOOTSTRAPPED_OWNER_EMAIL = 'scottino2019@gmail.com';

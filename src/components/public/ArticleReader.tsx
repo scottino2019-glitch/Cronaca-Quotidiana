@@ -4,6 +4,7 @@ import { Article, ThemePreset } from '../../types/cms';
 import { formatItalianDate } from '../../lib/firebase';
 import { renderInlineRichText } from '../../lib/richText';
 import { getThemeTokens } from '../../lib/themeTokens';
+import { HtmlEmbedViewer } from '../HtmlEmbedViewer';
 import { ImageLightbox, LightboxImageItem } from '../ImageLightbox';
 import { SafeImage } from '../SafeImage';
 import { VideoPlayer } from '../VideoPlayer';
@@ -380,6 +381,34 @@ export function ArticleReader({
                   aspectClass={
                     block.aspectRatio === '4:3' ? 'aspect-[4/3]' : 'aspect-video'
                   }
+                />
+                {block.caption && (
+                  <figcaption className={`text-xs prose-editorial italic ${t.textMuted} mt-2`}>
+                    {block.caption}
+                  </figcaption>
+                )}
+              </figure>
+            );
+          }
+
+          if (block.type === 'html') {
+            if (!block.content.trim() && !block.url?.trim()) return null;
+            return (
+              <figure
+                key={block.id}
+                className={
+                  block.layout === 'full'
+                    ? 'my-8 lg:-mx-28'
+                    : block.layout === 'wide'
+                      ? 'my-8 lg:-mx-16'
+                      : 'my-8'
+                }
+              >
+                <HtmlEmbedViewer
+                  html={block.content}
+                  srcUrl={block.url}
+                  title={block.caption || article.title}
+                  frameHeight={block.frameHeight || 'medium'}
                 />
                 {block.caption && (
                   <figcaption className={`text-xs prose-editorial italic ${t.textMuted} mt-2`}>

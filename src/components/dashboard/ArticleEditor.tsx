@@ -9,6 +9,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Code2,
   Eye,
   FileSpreadsheet,
   Film,
@@ -50,6 +51,11 @@ import {
   parseVideoUrl,
 } from '../../lib/mediaUtils';
 import { resolvePlacementZone } from '../../hooks/useFirestoreData';
+import {
+  extractPlainTextFromHtml,
+  normalizeHtmlPageUrl,
+} from '../../lib/htmlSanitizer';
+import { HtmlEmbedViewer } from '../HtmlEmbedViewer';
 import { SafeImage } from '../SafeImage';
 import { VideoPlayer } from '../VideoPlayer';
 import { ArticleReader } from '../public/ArticleReader';
@@ -141,6 +147,9 @@ export function ArticleEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [lastAddedBlockId, setLastAddedBlockId] = useState<string | null>(null);
+  const [htmlPreviewModes, setHtmlPreviewModes] = useState<
+    Record<string, 'code' | 'url' | 'preview'>
+  >({});
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleTitleChange = (val: string) => {
@@ -177,6 +186,13 @@ export function ArticleEditor({
             caption: '',
             aspectRatio: '16:9' as const,
             layout: 'standard' as const,
+          }
+        : {}),
+      ...(type === 'html'
+        ? {
+            caption: '',
+            layout: 'standard' as const,
+            frameHeight: 'medium' as const,
           }
         : {}),
     };
@@ -281,9 +297,13 @@ export function ArticleEditor({
       subtitle,
       ...blocks
         .filter((b) =>
-          ['paragraph', 'heading', 'quote', 'list', 'callout'].includes(b.type),
+          ['paragraph', 'heading', 'quote', 'list', 'callout', 'html'].includes(
+            b.type,
+          ),
         )
-        .map((b) => b.content),
+        .map((b) =>
+          b.type === 'html' ? extractPlainTextFromHtml(b.content) : b.content,
+        ),
     ].join(' ');
     const words = textParts.trim().split(/\s+/).filter(Boolean).length;
     return Math.max(1, Math.min(120, Math.ceil(words / 180)));
@@ -293,6 +313,7 @@ export function ArticleEditor({
     if (b.type === 'divider') return true;
     if (b.type === 'gallery') return Boolean(b.galleryItems && b.galleryItems.length > 0);
     if (b.type === 'image' || b.type === 'video') return Boolean(b.url?.trim());
+    if (b.type === 'html') return Boolean(b.content.trim() || b.url?.trim());
     return Boolean(b.content.trim());
   });
 
@@ -325,6 +346,36 @@ export function ArticleEditor({
 
     if (coverImage.length > CMS_LIMITS.COVER_IMAGE_MAX) {
       setError("L'immagine di copertina supera la dimensione consentita.");
+      return;
+    }
+
+    const oversizedHtml = sanitizedBlocks.find(
+      (b) => b.type === 'html' && b.content.length > CMS_LIMITS.HTML_CONTENT_MAX,
+    );
+    if (oversizedHtml) {
+      setError(
+        `Un blocco HTML supera il limite massimo di ${CMS_LIMITS.HTML_CONTENT_MAX.toLocaleString('it-IT')} caratteri. Per file più pesanti usa la scheda «File in public / URL».`,
+      );
+      return;
+    }
+
+    const invalidHtmlUrl = sanitizedBlocks.find(
+      (b) => b.type === 'html' && b.url?.trim() && !normalizeHtmlPageUrl(b.url),
+    );
+    if (invalidHtmlUrl) {
+      setError(
+        "Il percorso HTML deve iniziare con / (es. /pagine/file.html) oppure con https://...",
+      );
+      return;
+    }
+
+    const totalPayloadEstimate =
+      coverImage.length +
+      JSON.stringify(sanitizedBlocks).length;
+    if (totalPayloadEstimate > 920000) {
+      setError(
+        "Il contenuto totale dell'articolo supera 1 MB. Per file HTML molto pesanti con audio o immagini base64, caricalo nella cartella public/ e collegalo nella scheda «File in public / URL».",
+      );
       return;
     }
 
@@ -594,7 +645,9 @@ export function ArticleEditor({
                                   ? 'Galleria fotografica'
                                   : block.type === 'video'
                                     ? 'Video incorporato'
-                                    : 'Separatore editoriale'}
+                                    : block.type === 'html'
+                                      ? 'Pagina / Codice HTML completo'
+                                      : 'Separatore editoriale'}
                   </span>
                   <div className="flex items-center gap-1">
                     <button
@@ -1008,6 +1061,208 @@ export function ArticleEditor({
                   </div>
                 )}
 
+                {block.type === 'html' && (
+                  <div className="space-y-3">
+                    {(() => {
+                      const activeHtmlMode =
+                        htmlPreviewModes[block.id] ||
+                        (block.url?.trim() && !block.content.trim()
+                          ? 'url'
+                          : 'code');
+                      return (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-neutral-100">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setHtmlPreviewModes((prev) => ({
+                                    ...prev,
+                                    [block.id]: 'code',
+                                  }))
+                                }
+                                className={`px-2.5 py-1 text-xs font-medium border ${
+                                  activeHtmlMode === 'code'
+                                    ? 'bg-neutral-900 text-white border-neutral-900'
+                                    : 'border-neutral-300 text-neutral-700 hover:bg-neutral-50'
+                                }`}
+                              >
+                                Codice HTML
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setHtmlPreviewModes((prev) => ({
+                                    ...prev,
+                                    [block.id]: 'url',
+                                  }))
+                                }
+                                className={`px-2.5 py-1 text-xs font-medium border ${
+                                  activeHtmlMode === 'url'
+                                    ? 'bg-neutral-900 text-white border-neutral-900'
+                                    : 'border-neutral-300 text-neutral-700 hover:bg-neutral-50'
+                                }`}
+                              >
+                                File in public / URL
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setHtmlPreviewModes((prev) => ({
+                                    ...prev,
+                                    [block.id]: 'preview',
+                                  }))
+                                }
+                                className={`px-2.5 py-1 text-xs font-medium border inline-flex items-center gap-1 ${
+                                  activeHtmlMode === 'preview'
+                                    ? 'bg-neutral-900 text-white border-neutral-900'
+                                    : 'border-neutral-300 text-neutral-700 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                Anteprima
+                              </button>
+                            </div>
+
+                            {activeHtmlMode === 'code' && (
+                              <div className="flex items-center gap-3">
+                                <span className="text-[11px] font-mono text-neutral-400 tabular-nums">
+                                  {block.content.length.toLocaleString('it-IT')} /{' '}
+                                  {CMS_LIMITS.HTML_CONTENT_MAX.toLocaleString('it-IT')}
+                                </span>
+                                <label className="px-3 py-1 border border-neutral-300 text-xs font-medium text-neutral-800 hover:bg-neutral-50 cursor-pointer inline-flex items-center gap-1.5">
+                                  <Upload className="w-3.5 h-3.5" />
+                                  Carica file .html
+                                  <input
+                                    type="file"
+                                    accept=".html,.htm,text/html"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      setError('');
+                                      void file.text().then((txt) => {
+                                        if (txt.length > CMS_LIMITS.HTML_CONTENT_MAX) {
+                                          setError(
+                                            `Il file HTML (${txt.length.toLocaleString('it-IT')} caratteri) supera il limite di salvataggio diretto nel database. Metti il file nella cartella public/ e collegalo dalla scheda «File in public / URL» (senza limiti di peso).`,
+                                          );
+                                          return;
+                                        }
+                                        updateBlock(block.id, { content: txt, url: '' });
+                                      });
+                                      e.target.value = '';
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                            )}
+                          </div>
+
+                          {activeHtmlMode === 'preview' ? (
+                            <HtmlEmbedViewer
+                              html={block.content}
+                              srcUrl={block.url}
+                              title={block.caption || 'Anteprima HTML'}
+                              frameHeight={block.frameHeight || 'medium'}
+                              allowFullscreen={false}
+                            />
+                          ) : activeHtmlMode === 'url' ? (
+                            <div className="space-y-2 bg-neutral-50 border border-neutral-200 p-3.5">
+                              <label className="block text-xs font-medium text-neutral-800">
+                                Percorso in <code className="font-mono">public/</code> oppure URL esterno (ideale per file pesanti con audio o immagini base64)
+                              </label>
+                              <input
+                                type="text"
+                                value={block.url || ''}
+                                onChange={(e) =>
+                                  updateBlock(block.id, {
+                                    url: e.target.value.slice(0, CMS_LIMITS.VIDEO_URL_MAX),
+                                    content: '',
+                                  })
+                                }
+                                placeholder="Es. /pagine/mio-documento.html oppure https://tuosito.netlify.app/pagine/mio-documento.html"
+                                className="w-full px-3 py-2 border border-neutral-300 bg-white text-xs font-mono text-neutral-900 focus:outline-none focus:border-neutral-900"
+                              />
+                              <p className="text-[11px] text-neutral-500 leading-relaxed">
+                                Mettendo il file nella cartella <code className="font-mono">public/</code> prima del deploy su Netlify non c&apos;è alcun limite di peso (anche file da diversi MB).
+                              </p>
+                            </div>
+                          ) : (
+                            <textarea
+                              value={block.content}
+                              onChange={(e) =>
+                                updateBlock(block.id, {
+                                  content: e.target.value.slice(
+                                    0,
+                                    CMS_LIMITS.HTML_CONTENT_MAX,
+                                  ),
+                                  url: '',
+                                })
+                              }
+                              rows={11}
+                              spellCheck={false}
+                              autoFocus={lastAddedBlockId === block.id}
+                              placeholder="Incolla qui l'intero contenuto di un file HTML (fino a 750.000 caratteri) oppure usa «File in public / URL» per file più pesanti..."
+                              className="w-full p-3 border border-neutral-200 bg-neutral-50/50 font-mono text-xs text-neutral-900 leading-relaxed focus:outline-none focus:border-neutral-900 resize-y"
+                            />
+                          )}
+                        </>
+                      );
+                    })()}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <input
+                        type="text"
+                        value={block.caption || ''}
+                        onChange={(e) =>
+                          updateBlock(block.id, {
+                            caption: e.target.value.slice(
+                              0,
+                              CMS_LIMITS.CAPTION_MAX,
+                            ),
+                          })
+                        }
+                        placeholder="Titolo / didascalia HTML (opzionale)"
+                        className="sm:col-span-2 px-3 py-2 border border-neutral-200 text-xs text-neutral-800 focus:outline-none"
+                      />
+                      <select
+                        value={block.layout || 'standard'}
+                        onChange={(e) =>
+                          updateBlock(block.id, {
+                            layout: e.target.value as
+                              | 'standard'
+                              | 'wide'
+                              | 'full',
+                          })
+                        }
+                        className="px-3 py-2 border border-neutral-200 text-xs bg-white text-neutral-800"
+                      >
+                        <option value="standard">Larghezza colonna</option>
+                        <option value="wide">Larghezza ampia</option>
+                        <option value="full">Tutta pagina</option>
+                      </select>
+                      <select
+                        value={block.frameHeight || 'medium'}
+                        onChange={(e) =>
+                          updateBlock(block.id, {
+                            frameHeight: e.target.value as
+                              | 'compact'
+                              | 'medium'
+                              | 'tall'
+                              | 'full',
+                          })
+                        }
+                        className="px-3 py-2 border border-neutral-200 text-xs bg-white text-neutral-800"
+                      >
+                        <option value="compact">Altezza compatta (380px)</option>
+                        <option value="medium">Altezza standard (580px)</option>
+                        <option value="tall">Altezza ampia (820px)</option>
+                        <option value="full">Altezza estesa (1080px)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
                 {block.type === 'divider' && (
                   <div className="py-4 flex items-center justify-center gap-3">
                     <span className="h-px flex-1 bg-neutral-300" />
@@ -1033,6 +1288,7 @@ export function ArticleEditor({
                   { type: 'image', label: 'Immagine', icon: ImageIcon },
                   { type: 'gallery', label: 'Galleria', icon: Images },
                   { type: 'video', label: 'Video', icon: Film },
+                  { type: 'html', label: 'HTML', icon: Code2 },
                   { type: 'quote', label: 'Citazione', icon: Quote },
                   { type: 'callout', label: 'Scheda', icon: FileSpreadsheet },
                   { type: 'divider', label: 'Separatore', icon: Minus },
