@@ -1188,23 +1188,28 @@ export function ArticleEditor({
                               </p>
                             </div>
                           ) : (
-                            <textarea
-                              value={block.content}
-                              onChange={(e) =>
-                                updateBlock(block.id, {
-                                  content: e.target.value.slice(
-                                    0,
-                                    CMS_LIMITS.HTML_CONTENT_MAX,
-                                  ),
-                                  url: '',
-                                })
-                              }
-                              rows={11}
-                              spellCheck={false}
-                              autoFocus={lastAddedBlockId === block.id}
-                              placeholder="Incolla qui l'intero contenuto di un file HTML (fino a 750.000 caratteri) oppure usa «File in public / URL» per file più pesanti..."
-                              className="w-full p-3 border border-neutral-200 bg-neutral-50/50 font-mono text-xs text-neutral-900 leading-relaxed focus:outline-none focus:border-neutral-900 resize-y"
-                            />
+                            <div className="space-y-1.5">
+                              <textarea
+                                value={block.content}
+                                onChange={(e) =>
+                                  updateBlock(block.id, {
+                                    content: e.target.value.slice(
+                                      0,
+                                      CMS_LIMITS.HTML_CONTENT_MAX,
+                                    ),
+                                    url: '',
+                                  })
+                                }
+                                rows={11}
+                                spellCheck={false}
+                                autoFocus={lastAddedBlockId === block.id}
+                                placeholder="Incolla qui HTML e CSS statici (fino a 750.000 caratteri). Se la pagina genera il contenuto tramite JavaScript o supera il limite di peso, usa «File in public / URL»..."
+                                className="w-full p-3 border border-neutral-200 bg-neutral-50/50 font-mono text-xs text-neutral-900 leading-relaxed focus:outline-none focus:border-neutral-900 resize-y"
+                              />
+                              <p className="text-[11px] text-neutral-500">
+                                Nota: nel codice incollato vengono rimossi gli script; se la tua pagina HTML mostra i contenuti tramite JavaScript, caricala in <code className="font-mono">public/</code> e collegala da <strong>File in public / URL</strong>.
+                              </p>
+                            </div>
                           )}
                         </>
                       );
