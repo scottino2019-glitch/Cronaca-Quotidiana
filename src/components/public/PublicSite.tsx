@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Archive,
   ArrowLeft,
   ArrowRight,
   Film,
@@ -10,7 +11,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { Article, Category, SiteSettings } from '../../types/cms';
-import { formatItalianDate } from '../../lib/firebase';
+import { formatItalianDate, toDateObject } from '../../lib/firebase';
 import { getThemeTokens } from '../../lib/themeTokens';
 import { resolvePlacementZone } from '../../hooks/useFirestoreData';
 import { ImageLightbox } from '../ImageLightbox';
@@ -23,7 +24,8 @@ export type PublicRoute =
   | { view: 'category'; slug: string }
   | { view: 'article'; slug: string }
   | { view: 'videos' }
-  | { view: 'gallery' };
+  | { view: 'gallery' }
+  | { view: 'archive' };
 
 interface PublicSiteProps {
   settings: SiteSettings;
@@ -36,6 +38,7 @@ interface PublicSiteProps {
 }
 
 const ITEMS_PER_PAGE = 9;
+const ARCHIVE_ITEMS_PER_PAGE = 12;
 
 export function PublicSite({
   settings,
@@ -52,6 +55,11 @@ export function PublicSite({
     null,
   );
   const [categoryPage, setCategoryPage] = useState(1);
+  const [archivePage, setArchivePage] = useState(1);
+  const [archiveScope, setArchiveScope] = useState<'archived' | 'all'>('archived');
+  const [archiveCategory, setArchiveCategory] = useState<string>('all');
+  const [archiveYear, setArchiveYear] = useState<string>('all');
+  const [archiveQuery, setArchiveQuery] = useState('');
   const [galleryLightboxIndex, setGalleryLightboxIndex] = useState<number | null>(
     null,
   );
@@ -76,11 +84,22 @@ export function PublicSite({
     [categories],
   );
 
-  // Strict Zero-Duplication Front-Page Allocation:
-  // Every published article appears at most ONCE on Prima Pagina.
+  // Separate active front-page/section articles from articles moved to Archivio Storico
+  const activeArticles = useMemo(
+    () => articles.filter((a) => resolvePlacementZone(a) !== 'archive'),
+    [articles],
+  );
+
+  const archivedArticles = useMemo(
+    () => articles.filter((a) => resolvePlacementZone(a) === 'archive'),
+    [articles],
+  );
+
+  // Strict Zero-Duplication Front-Page Allocation (excludes archived articles):
+  // Every active published article appears at most ONCE on Prima Pagina.
   const frontPageSlots = useMemo(() => {
     const usedIds = new Set<string>();
-    if (articles.length === 0) {
+    if (activeArticles.length === 0) {
       return {
         hero: null as Article | null,
         topGrid: [] as Article[],
@@ -92,18 +111,20 @@ export function PublicSite({
     }
 
     // 1. Apertura (Hero)
-    const explicitHero = articles.find((a) => resolvePlacementZone(a) === 'hero');
-    const hero = explicitHero || articles[0];
+    const explicitHero = activeArticles.find(
+      (a) => resolvePlacementZone(a) === 'hero',
+    );
+    const hero = explicitHero || activeArticles[0];
     usedIds.add(hero.id);
 
     // 2. Top Grid (In Primo Piano — strictly unused articles)
-    const explicitTopGrid = articles.filter(
+    const explicitTopGrid = activeArticles.filter(
       (a) => !usedIds.has(a.id) && resolvePlacementZone(a) === 'top_grid',
     );
     const topGrid = (
       explicitTopGrid.length > 0
         ? explicitTopGrid
-        : articles.filter(
+        : activeArticles.filter(
             (a) =>
               !usedIds.has(a.id) &&
               resolvePlacementZone(a) !== 'sidebar_briefs' &&
@@ -113,27 +134,27 @@ export function PublicSite({
     topGrid.forEach((a) => usedIds.add(a.id));
 
     // 3. Right Column (Spalla / Brevi — strictly unused articles)
-    const explicitSidebar = articles.filter(
+    const explicitSidebar = activeArticles.filter(
       (a) => !usedIds.has(a.id) && resolvePlacementZone(a) === 'sidebar_briefs',
     );
     const sidebarBriefs = (
       explicitSidebar.length > 0
         ? explicitSidebar
-        : articles.filter(
+        : activeArticles.filter(
             (a) =>
               !usedIds.has(a.id) && resolvePlacementZone(a) !== 'video_spotlight',
           )
     ).slice(0, 5);
     sidebarBriefs.forEach((a) => usedIds.add(a.id));
 
-    // 4. Video Spotlight (only articles with video that have NOT been rendered above)
-    const explicitVideoSpotlight = articles.filter(
+    // 4. Video Spotlight (only active articles with video that have NOT been rendered above)
+    const explicitVideoSpotlight = activeArticles.filter(
       (a) =>
         !usedIds.has(a.id) &&
         a.hasVideo &&
         resolvePlacementZone(a) === 'video_spotlight',
     );
-    const fallbackVideos = articles.filter(
+    const fallbackVideos = activeArticles.filter(
       (a) => !usedIds.has(a.id) && a.hasVideo,
     );
     const videoSpotlight = (
@@ -144,7 +165,7 @@ export function PublicSite({
     // 5. Dynamic Category Columns (strictly remaining unused articles grouped by dynamic category)
     const categoryColumns: { category: Category; posts: Article[] }[] = [];
     for (const cat of categories) {
-      const catPosts = articles
+      const catPosts = activeArticles
         .filter((a) => !usedIds.has(a.id) && a.categoryId === cat.id)
         .slice(0, 4);
       if (catPosts.length > 0) {
@@ -153,8 +174,8 @@ export function PublicSite({
       }
     }
 
-    // 6. Any leftover articles not shown in the sections above
-    const remainingArchive = articles.filter((a) => !usedIds.has(a.id));
+    // 6. Any leftover active articles not shown in the sections above
+    const remainingArchive = activeArticles.filter((a) => !usedIds.has(a.id));
 
     return {
       hero,
@@ -164,20 +185,20 @@ export function PublicSite({
       categoryColumns,
       remainingArchive,
     };
-  }, [articles, categories]);
+  }, [activeArticles, categories]);
 
-  // Show breaking bar only for articles that actually have an explicit breakingLabel
+  // Show breaking bar only for active articles that actually have an explicit breakingLabel
   const breakingItems = useMemo(
     () =>
-      articles
+      activeArticles
         .filter((a) => Boolean(a.breakingLabel?.trim()))
         .slice(0, 4),
-    [articles],
+    [activeArticles],
   );
 
   const videoArticles = useMemo(
-    () => articles.filter((a) => a.hasVideo),
-    [articles],
+    () => activeArticles.filter((a) => a.hasVideo),
+    [activeArticles],
   );
 
   const galleryFrames = useMemo(() => {
@@ -191,7 +212,7 @@ export function PublicSite({
       categoryName: string;
     }[] = [];
 
-    for (const art of articles) {
+    for (const art of activeArticles) {
       if (art.coverImage) {
         frames.push({
           id: `${art.id}_cover`,
@@ -229,8 +250,9 @@ export function PublicSite({
       }
     }
     return frames;
-  }, [articles]);
+  }, [activeArticles]);
 
+  // Search covers all published articles (including archived) so readers can still retrieve past coverage
   const filteredSearchArticles = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return [];
@@ -243,6 +265,48 @@ export function PublicSite({
         (a.tags || []).some((tg) => tg.toLowerCase().includes(q)),
     );
   }, [articles, searchTerm]);
+
+  // Chronological Archive pool, years & filtered results
+  const chronologicalArchiveSource = useMemo(() => {
+    const base = archiveScope === 'archived' ? archivedArticles : articles;
+    return [...base].sort((a, b) => {
+      const timeB = toDateObject(b.publishedAt || b.createdAt)?.getTime() ?? 0;
+      const timeA = toDateObject(a.publishedAt || a.createdAt)?.getTime() ?? 0;
+      return timeB - timeA;
+    });
+  }, [archiveScope, archivedArticles, articles]);
+
+  const archiveYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const art of articles) {
+      const dt = toDateObject(art.publishedAt || art.createdAt);
+      if (dt) years.add(String(dt.getFullYear()));
+    }
+    return Array.from(years).sort((a, b) => Number(b) - Number(a));
+  }, [articles]);
+
+  const filteredArchiveArticles = useMemo(() => {
+    const q = archiveQuery.trim().toLowerCase();
+    return chronologicalArchiveSource.filter((art) => {
+      if (archiveCategory !== 'all' && art.categoryId !== archiveCategory) {
+        return false;
+      }
+      if (archiveYear !== 'all') {
+        const dt = toDateObject(art.publishedAt || art.createdAt);
+        if (!dt || String(dt.getFullYear()) !== archiveYear) return false;
+      }
+      if (q) {
+        const match =
+          art.title.toLowerCase().includes(q) ||
+          art.subtitle.toLowerCase().includes(q) ||
+          art.categoryName.toLowerCase().includes(q) ||
+          art.authorName.toLowerCase().includes(q) ||
+          (art.tags || []).some((tg) => tg.toLowerCase().includes(q));
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [chronologicalArchiveSource, archiveCategory, archiveYear, archiveQuery]);
 
   const activeCategory = useMemo(() => {
     if (route.view !== 'category') return null;
@@ -269,7 +333,17 @@ export function PublicSite({
 
   const navigateWithReset = (path: string) => {
     setCategoryPage(1);
+    setArchivePage(1);
     onNavigate(path);
+  };
+
+  const openArchiveForCategory = (categoryId?: string) => {
+    setArchiveScope('archived');
+    setArchiveCategory(categoryId || 'all');
+    setArchiveYear('all');
+    setArchiveQuery('');
+    setArchivePage(1);
+    onNavigate('/archivio');
   };
 
   return (
@@ -401,6 +475,19 @@ export function PublicSite({
               <ImageIcon className="w-3.5 h-3.5" />
               Galleria
             </button>
+
+            <button
+              type="button"
+              onClick={() => navigateWithReset('/archivio')}
+              className={`py-3 text-sm font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+                route.view === 'archive'
+                  ? t.navActiveBorder
+                  : `border-transparent ${t.navText} opacity-80 hover:opacity-100`
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5" />
+              Archivio
+            </button>
           </div>
         </nav>
 
@@ -464,6 +551,7 @@ export function PublicSite({
                         <div>
                           <span className={`text-xs ${t.accentText} font-semibold`}>
                             {art.categoryName}
+                            {resolvePlacementZone(art) === 'archive' ? ' · Archivio' : ''}
                           </span>
                           <p className={`font-editorial text-base font-semibold ${t.textPrimary}`}>
                             {art.title}
@@ -500,7 +588,7 @@ export function PublicSite({
             <ArticleReader
               article={activeArticle}
               themePreset={settings.themePreset}
-              relatedArticles={articles
+              relatedArticles={activeArticles
                 .filter(
                   (a) =>
                     a.id !== activeArticle.id &&
@@ -508,6 +596,7 @@ export function PublicSite({
                 )
                 .slice(0, 3)}
               onBack={() => navigateWithReset('/')}
+              onOpenArchive={() => navigateWithReset('/archivio')}
               onOpenArticle={(slug) => navigateWithReset(`/articolo/${slug}`)}
               onOpenCategory={(slug) => navigateWithReset(`/categoria/${slug}`)}
             />
@@ -547,18 +636,34 @@ export function PublicSite({
                 </div>
 
                 {(() => {
-                  const catArticles = articles.filter(
+                  const catArticles = activeArticles.filter(
                     (a) => a.categoryId === activeCategory.id,
                   );
+                  const archivedCatCount = archivedArticles.filter(
+                    (a) => a.categoryId === activeCategory.id,
+                  ).length;
+
                   if (catArticles.length === 0) {
                     return (
                       <div className="py-16 px-6 text-center">
                         <p className={`font-editorial text-xl ${t.textPrimary} mb-2`}>
-                          Nessun articolo pubblicato in {activeCategory.name}
+                          Nessun articolo recente in {activeCategory.name}
                         </p>
                         <p className={`text-sm ${t.textMuted}`}>
-                          I prossimi aggiornamenti della redazione appariranno qui automaticamente.
+                          {archivedCatCount > 0
+                            ? `Tutti gli articoli precedenti di questa sezione sono stati conservati in archivio.`
+                            : `I prossimi aggiornamenti della redazione appariranno qui automaticamente.`}
                         </p>
+                        {archivedCatCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openArchiveForCategory(activeCategory.id)}
+                            className={`mt-5 inline-flex items-center gap-2 px-4 py-2 border ${t.borderStrong} text-xs font-semibold uppercase tracking-wider ${t.textPrimary} hover:opacity-80`}
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            Consulta {archivedCatCount} in Archivio
+                          </button>
+                        )}
                       </div>
                     );
                   }
@@ -645,6 +750,23 @@ export function PublicSite({
                           >
                             Successiva
                             <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {archivedCatCount > 0 && (
+                        <div className={`px-6 py-4 border-t ${t.borderRule} ${t.surfaceAltBg} flex flex-wrap items-center justify-between gap-3 text-xs`}>
+                          <span className={t.textMuted}>
+                            Sono presenti anche <strong className={t.textPrimary}>{archivedCatCount}</strong>{' '}
+                            {archivedCatCount === 1 ? 'articolo archiviato' : 'articoli archiviati'} in {activeCategory.name}.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openArchiveForCategory(activeCategory.id)}
+                            className={`inline-flex items-center gap-1.5 font-semibold ${t.accentText} hover:underline`}
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            Apri in Archivio
                           </button>
                         </div>
                       )}
@@ -836,7 +958,272 @@ export function PublicSite({
               )}
             </div>
           </section>
-        ) : articles.length === 0 ? (
+        ) : route.view === 'archive' ? (
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div className={`${t.surfaceBg} border ${t.borderRule}`}>
+              <div className={`border-b-2 ${t.borderStrong} px-6 py-6 flex flex-col md:flex-row md:items-end justify-between gap-4`}>
+                <div>
+                  <p className={`text-xs font-semibold tracking-widest uppercase ${t.accentText} mb-1`}>
+                    Raccolta Cronologica
+                  </p>
+                  <h1 className={`font-editorial text-3xl sm:text-4xl font-bold ${t.textPrimary}`}>
+                    Archivio Storico
+                  </h1>
+                  <p className={`prose-editorial text-sm sm:text-base ${t.textSecondary} mt-1.5 max-w-2xl`}>
+                    Gli articoli ritirati dalla Prima Pagina e conservati in ordine cronologico per la consultazione permanente.
+                  </p>
+                </div>
+                <p className={`text-xs ${t.textMuted} tabular-nums shrink-0`}>
+                  {filteredArchiveArticles.length}{' '}
+                  {filteredArchiveArticles.length === 1 ? 'articolo' : 'articoli'}
+                </p>
+              </div>
+
+              {/* Archive Filter Toolbar */}
+              <div className={`px-6 py-4 border-b ${t.borderRule} ${t.surfaceAltBg} flex flex-wrap items-center justify-between gap-3`}>
+                <div className={`flex items-center border ${t.borderRule} ${t.pageBg} p-0.5`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArchiveScope('archived');
+                      setArchivePage(1);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors tabular-nums ${
+                      archiveScope === 'archived'
+                        ? `${t.surfaceBg} ${t.textPrimary}`
+                        : `${t.textMuted} hover:opacity-80`
+                    }`}
+                  >
+                    Solo archiviati ({archivedArticles.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArchiveScope('all');
+                      setArchivePage(1);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors tabular-nums ${
+                      archiveScope === 'all'
+                        ? `${t.surfaceBg} ${t.textPrimary}`
+                        : `${t.textMuted} hover:opacity-80`
+                    }`}
+                  >
+                    Tutto lo storico ({articles.length})
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-[240px]">
+                  <div className="relative flex-1 min-w-[180px] max-w-xs">
+                    <Search className={`w-3.5 h-3.5 ${t.textMuted} absolute left-3 top-1/2 -translate-y-1/2`} />
+                    <input
+                      type="search"
+                      value={archiveQuery}
+                      onChange={(e) => {
+                        setArchiveQuery(e.target.value);
+                        setArchivePage(1);
+                      }}
+                      placeholder="Cerca nell'archivio..."
+                      className={`w-full pl-8 pr-3 py-1.5 border ${t.borderRule} ${t.pageBg} text-xs ${t.textPrimary} focus:outline-none`}
+                    />
+                  </div>
+
+                  <select
+                    value={archiveCategory}
+                    onChange={(e) => {
+                      setArchiveCategory(e.target.value);
+                      setArchivePage(1);
+                    }}
+                    aria-label="Filtra per categoria"
+                    className={`px-3 py-1.5 border ${t.borderRule} ${t.pageBg} text-xs ${t.textPrimary}`}
+                  >
+                    <option value="all">Tutte le categorie</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  {archiveYears.length > 0 && (
+                    <select
+                      value={archiveYear}
+                      onChange={(e) => {
+                        setArchiveYear(e.target.value);
+                        setArchivePage(1);
+                      }}
+                      aria-label="Filtra per anno"
+                      className={`px-3 py-1.5 border ${t.borderRule} ${t.pageBg} text-xs ${t.textPrimary} tabular-nums`}
+                    >
+                      <option value="all">Tutti gli anni</option>
+                      {archiveYears.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+
+              {(() => {
+                if (filteredArchiveArticles.length === 0) {
+                  const hasFilters =
+                    archiveCategory !== 'all' ||
+                    archiveYear !== 'all' ||
+                    archiveQuery.trim().length > 0;
+                  return (
+                    <div className="py-16 px-6 text-center max-w-xl mx-auto">
+                      <Archive className={`w-8 h-8 ${t.textMuted} mx-auto mb-3`} />
+                      <p className={`font-editorial text-xl ${t.textPrimary} mb-2`}>
+                        {hasFilters
+                          ? 'Nessun articolo corrisponde ai filtri selezionati'
+                          : archiveScope === 'archived'
+                            ? 'L’archivio è attualmente vuoto'
+                            : 'Nessun articolo pubblicato'}
+                      </p>
+                      <p className={`text-sm ${t.textMuted} leading-relaxed`}>
+                        {hasFilters
+                          ? 'Prova a modificare la categoria, l’anno o la parola chiave di ricerca.'
+                          : 'Quando un articolo viene spostato in Archivio dalla dashboard editoriale, scompare dalla Prima Pagina ma resta consultabile qui.'}
+                      </p>
+                      {hasFilters ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setArchiveCategory('all');
+                            setArchiveYear('all');
+                            setArchiveQuery('');
+                            setArchivePage(1);
+                          }}
+                          className={`mt-4 px-4 py-2 border ${t.borderStrong} text-xs font-medium ${t.textPrimary}`}
+                        >
+                          Ripristina filtri
+                        </button>
+                      ) : (
+                        archiveScope === 'archived' &&
+                        articles.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setArchiveScope('all');
+                              setArchivePage(1);
+                            }}
+                            className={`mt-4 px-4 py-2 border ${t.borderStrong} text-xs font-medium ${t.textPrimary}`}
+                          >
+                            Mostra tutto lo storico ({articles.length})
+                          </button>
+                        )
+                      )}
+                    </div>
+                  );
+                }
+
+                const totalArchivePages = Math.ceil(
+                  filteredArchiveArticles.length / ARCHIVE_ITEMS_PER_PAGE,
+                );
+                const safeArchivePage = Math.min(archivePage, totalArchivePages);
+                const pagedArchive = filteredArchiveArticles.slice(
+                  (safeArchivePage - 1) * ARCHIVE_ITEMS_PER_PAGE,
+                  safeArchivePage * ARCHIVE_ITEMS_PER_PAGE,
+                );
+
+                return (
+                  <>
+                    <div className={`divide-y ${t.borderRule}`}>
+                      {pagedArchive.map((art) => {
+                        const isArch = resolvePlacementZone(art) === 'archive';
+                        return (
+                          <article key={art.id} className="p-5 sm:p-6 group">
+                            <button
+                              type="button"
+                              onClick={() => navigateWithReset(`/articolo/${art.slug}`)}
+                              className="w-full text-left flex flex-col sm:flex-row sm:items-center gap-5"
+                            >
+                              {art.coverImage && (
+                                <div className={`w-full sm:w-44 aspect-video shrink-0 overflow-hidden border ${t.borderRule}`}>
+                                  <SafeImage
+                                    src={art.coverImage}
+                                    alt={art.title}
+                                    fallbackTitle={art.title}
+                                    className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                                  />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className={`flex flex-wrap items-center gap-2 text-xs ${t.textMuted} mb-1.5 tabular-nums`}>
+                                  <span className={`font-semibold uppercase tracking-wider ${t.accentText}`}>
+                                    {art.categoryName}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {formatItalianDate(art.publishedAt || art.createdAt)}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{art.readingTimeMinutes} min</span>
+                                  {art.hasVideo && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-medium">Video</span>
+                                    </>
+                                  )}
+                                  {archiveScope === 'all' && isArch && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span>In archivio</span>
+                                    </>
+                                  )}
+                                </div>
+                                <h2 className={`font-editorial text-xl sm:text-2xl font-bold ${t.textPrimary} group-hover:underline leading-snug mb-1.5`}>
+                                  {art.title}
+                                </h2>
+                                {art.subtitle && (
+                                  <p className={`prose-editorial text-sm ${t.textSecondary} line-clamp-2 leading-relaxed mb-1.5`}>
+                                    {art.subtitle}
+                                  </p>
+                                )}
+                                <p className={`text-xs ${t.textMuted}`}>
+                                  Di {art.authorName}
+                                </p>
+                              </div>
+                            </button>
+                          </article>
+                        );
+                      })}
+                    </div>
+
+                    {totalArchivePages > 1 && (
+                      <div className={`px-6 py-4 border-t ${t.borderRule} flex items-center justify-between text-xs`}>
+                        <button
+                          type="button"
+                          disabled={safeArchivePage <= 1}
+                          onClick={() => setArchivePage((p) => Math.max(1, p - 1))}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 border ${t.borderRule} disabled:opacity-40`}
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          Precedente
+                        </button>
+                        <span className="tabular-nums">
+                          Pagina {safeArchivePage} di {totalArchivePages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safeArchivePage >= totalArchivePages}
+                          onClick={() =>
+                            setArchivePage((p) => Math.min(totalArchivePages, p + 1))
+                          }
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 border ${t.borderRule} disabled:opacity-40`}
+                        >
+                          Successiva
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </section>
+        ) : activeArticles.length === 0 ? (
           <section className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
             <div className={`${t.surfaceBg} border ${t.borderRule} p-12`}>
               <p className={`text-xs font-semibold tracking-widest uppercase ${t.accentText} mb-3`}>
@@ -846,8 +1233,20 @@ export function PublicSite({
                 Edizione in preparazione
               </h1>
               <p className={`prose-editorial text-base sm:text-lg ${t.textSecondary} leading-relaxed`}>
-                La redazione sta allestendo le categorie dinamiche e i primi articoli multimediali. Non appena i contenuti saranno pubblicati dalla dashboard editoriale, appariranno in questa prima pagina.
+                {archivedArticles.length > 0
+                  ? `Tutti gli articoli precedenti sono stati spostati in archivio. Pubblica un nuovo articolo dalla redazione oppure consulta l'archivio storico.`
+                  : `La redazione sta allestendo le categorie dinamiche e i primi articoli multimediali. Non appena i contenuti saranno pubblicati dalla dashboard editoriale, appariranno in questa prima pagina.`}
               </p>
+              {archivedArticles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigateWithReset('/archivio')}
+                  className={`mt-6 inline-flex items-center gap-2 px-5 py-2.5 ${t.darkBandBg} ${t.darkBandText} text-xs font-semibold uppercase tracking-wider`}
+                >
+                  <Archive className="w-4 h-4" />
+                  Sfoglia Archivio ({archivedArticles.length})
+                </button>
+              )}
             </div>
           </section>
         ) : (
@@ -1285,6 +1684,13 @@ export function PublicSite({
               className="hover:text-white transition-colors"
             >
               Galleria
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateWithReset('/archivio')}
+              className="hover:text-white transition-colors"
+            >
+              Archivio
             </button>
             <a
               href="/dashboard"

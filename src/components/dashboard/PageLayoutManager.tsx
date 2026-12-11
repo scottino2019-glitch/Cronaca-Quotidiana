@@ -1,5 +1,12 @@
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { ArrowDown, ArrowUp, LayoutGrid, Newspaper } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
+  LayoutGrid,
+  Newspaper,
+} from 'lucide-react';
 import {
   Article,
   PLACEMENT_ZONE_META,
@@ -136,6 +143,10 @@ export function PageLayoutManager({
 
   const publishedArticles = sortArticlesForLayout(
     articles.filter((a) => a.status === 'published'),
+  );
+  const frontPageZones = PLACEMENT_ZONE_META.filter((z) => z.id !== 'archive');
+  const archivedArticles = publishedArticles.filter(
+    (a) => resolvePlacementZone(a) === 'archive',
   );
 
   return (
@@ -315,7 +326,7 @@ export function PageLayoutManager({
           </div>
         ) : (
           <div className="space-y-6">
-            {PLACEMENT_ZONE_META.map((zone) => {
+            {frontPageZones.map((zone) => {
               const zoneArticles = publishedArticles.filter(
                 (a) => resolvePlacementZone(a) === zone.id,
               );
@@ -398,6 +409,15 @@ export function PageLayoutManager({
                                 </option>
                               ))}
                             </select>
+
+                            <button
+                              type="button"
+                              onClick={() => changeArticleZone(art, 'archive')}
+                              title="Sposta subito in Archivio (togli dalla Prima Pagina)"
+                              className="p-1.5 border border-neutral-200 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -406,6 +426,56 @@ export function PageLayoutManager({
                 </div>
               );
             })}
+
+            {/* Archivio Storico Bucket */}
+            <div className="border border-neutral-300 bg-neutral-100/70">
+              <div className="px-4 py-3 bg-neutral-200/70 border-b border-neutral-300 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-900 inline-flex items-center gap-2">
+                    <Archive className="w-4 h-4 text-neutral-700" />
+                    Archivio Storico ({archivedArticles.length})
+                  </h3>
+                  <p className="text-[11px] text-neutral-600">
+                    Conservati senza eliminarli: non compaiono in Prima Pagina o nelle sezioni attive ma restano consultabili in Archivio.
+                  </p>
+                </div>
+              </div>
+
+              {archivedArticles.length === 0 ? (
+                <p className="px-4 py-4 text-xs text-neutral-500 italic bg-white">
+                  Nessun articolo archiviato. Usa il pulsante Archivio su qualsiasi articolo per conservarlo qui.
+                </p>
+              ) : (
+                <div className="divide-y divide-neutral-200 bg-white">
+                  {archivedArticles.map((art) => (
+                    <div
+                      key={art.id}
+                      className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-neutral-900 truncate">
+                          {art.title}
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          {art.categoryName} · Di {art.authorName}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => changeArticleZone(art, 'standard')}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-neutral-300 bg-white text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+                        >
+                          <ArchiveRestore className="w-3.5 h-3.5" />
+                          Ripristina
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -24,6 +24,7 @@ function parsePublicRoute(pathname: string): PublicRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/video') return { view: 'videos' };
   if (clean === '/galleria') return { view: 'gallery' };
+  if (clean === '/archivio') return { view: 'archive' };
   if (clean.startsWith('/categoria/')) {
     const slug = decodeURIComponent(clean.slice('/categoria/'.length));
     if (slug) return { view: 'category', slug };
@@ -102,6 +103,8 @@ function PublicShell({
       document.title = `Video e Reportage — ${settings.siteName}`;
     } else if (route.view === 'gallery') {
       document.title = `Galleria Immagini — ${settings.siteName}`;
+    } else if (route.view === 'archive') {
+      document.title = `Archivio Storico — ${settings.siteName}`;
     } else {
       document.title = `${settings.siteName} — Testata Giornalistica`;
     }

@@ -254,7 +254,7 @@
         },
         "placementZone": {
           "type": "string",
-          "enum": ["hero", "top_grid", "sidebar_briefs", "video_spotlight", "standard"]
+          "enum": ["hero", "top_grid", "sidebar_briefs", "video_spotlight", "standard", "archive"]
         },
         "layoutOrder": {
           "type": "number"

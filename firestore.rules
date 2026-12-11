@@ -124,7 +124,7 @@ service cloud.firestore {
         && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
         && data.status in ['draft', 'published']
         && data.isLead is bool
-        && (!('placementZone' in data) || data.placementZone in ['hero', 'top_grid', 'sidebar_briefs', 'video_spotlight', 'standard'])
+        && (!('placementZone' in data) || data.placementZone in ['hero', 'top_grid', 'sidebar_briefs', 'video_spotlight', 'standard', 'archive'])
         && (!('layoutOrder' in data) || (data.layoutOrder is number && data.layoutOrder >= 0 && data.layoutOrder <= 9999))
         && (!('showDropCap' in data) || data.showDropCap is bool)
         && data.readingTimeMinutes is number && data.readingTimeMinutes >= 1 && data.readingTimeMinutes <= 120

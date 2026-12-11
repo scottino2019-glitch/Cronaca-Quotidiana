@@ -4,6 +4,7 @@ import { Article, ThemePreset } from '../../types/cms';
 import { formatItalianDate } from '../../lib/firebase';
 import { renderInlineRichText } from '../../lib/richText';
 import { getThemeTokens } from '../../lib/themeTokens';
+import { resolvePlacementZone } from '../../hooks/useFirestoreData';
 import { HtmlEmbedViewer } from '../HtmlEmbedViewer';
 import { ImageLightbox, LightboxImageItem } from '../ImageLightbox';
 import { SafeImage } from '../SafeImage';
@@ -14,6 +15,7 @@ interface ArticleReaderProps {
   relatedArticles: Article[];
   themePreset?: ThemePreset;
   onBack: () => void;
+  onOpenArchive?: () => void;
   onOpenArticle: (slug: string) => void;
   onOpenCategory: (slug: string) => void;
 }
@@ -23,11 +25,13 @@ export function ArticleReader({
   relatedArticles,
   themePreset = 'atlantico',
   onBack,
+  onOpenArchive,
   onOpenArticle,
   onOpenCategory,
 }: ArticleReaderProps) {
   const t = getThemeTokens(themePreset);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const isArchived = resolvePlacementZone(article) === 'archive';
 
   const lightboxItems = useMemo<LightboxImageItem[]>(() => {
     const list: LightboxImageItem[] = [];
@@ -74,23 +78,31 @@ export function ArticleReader({
 
   return (
     <article className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className={`mb-8 flex items-center justify-between border-b ${t.borderRule} pb-4`}>
+      <div className={`mb-8 flex items-center justify-between gap-4 border-b ${t.borderRule} pb-4`}>
         <button
           type="button"
-          onClick={onBack}
+          onClick={isArchived && onOpenArchive ? onOpenArchive : onBack}
           className={`inline-flex items-center gap-2 text-xs font-medium tracking-wider uppercase ${t.textMuted} hover:opacity-80 transition-opacity`}
         >
           <ArrowLeft className="w-4 h-4" />
-          Torna alla prima pagina
+          {isArchived && onOpenArchive ? 'Torna in Archivio' : 'Torna alla prima pagina'}
         </button>
 
-        <button
-          type="button"
-          onClick={() => onOpenCategory(article.categorySlug)}
-          className={`text-xs font-semibold tracking-widest uppercase ${t.accentText} hover:underline underline-offset-4`}
-        >
-          {article.categoryName}
-        </button>
+        <div className="flex items-center gap-3">
+          {isArchived && (
+            <span className={`text-xs font-medium tracking-widest uppercase ${t.textMuted}`}>
+              Archivio
+            </span>
+          )}
+          {isArchived && <span aria-hidden="true" className={t.textMuted}>·</span>}
+          <button
+            type="button"
+            onClick={() => onOpenCategory(article.categorySlug)}
+            className={`text-xs font-semibold tracking-widest uppercase ${t.accentText} hover:underline underline-offset-4`}
+          >
+            {article.categoryName}
+          </button>
+        </div>
       </div>
 
       {/* Article Header */}

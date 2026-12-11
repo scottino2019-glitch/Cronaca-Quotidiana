@@ -101,24 +101,31 @@ export function createEntityId(prefix: string): string {
   return `${prefix}_${Date.now()}_${randomPart}`;
 }
 
-export function formatItalianDate(value: unknown, includeTime = false): string {
-  if (!value) return '';
-  let date: Date | null = null;
+export function toDateObject(value: unknown): Date | null {
+  if (!value) return null;
   if (value instanceof Timestamp) {
-    date = value.toDate();
-  } else if (
+    return value.toDate();
+  }
+  if (
     typeof value === 'object' &&
     value !== null &&
     'toDate' in value &&
     typeof (value as { toDate: () => Date }).toDate === 'function'
   ) {
-    date = (value as { toDate: () => Date }).toDate();
-  } else if (value instanceof Date) {
-    date = value;
-  } else if (typeof value === 'number' || typeof value === 'string') {
-    const parsed = new Date(value);
-    if (!Number.isNaN(parsed.getTime())) date = parsed;
+    return (value as { toDate: () => Date }).toDate();
   }
+  if (value instanceof Date) {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'string') {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return null;
+}
+
+export function formatItalianDate(value: unknown, includeTime = false): string {
+  const date = toDateObject(value);
   if (!date) return '';
   return new Intl.DateTimeFormat('it-IT', {
     day: 'numeric',

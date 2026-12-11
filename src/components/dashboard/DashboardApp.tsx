@@ -7,6 +7,8 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {
+  Archive,
+  ArchiveRestore,
   Edit3,
   ExternalLink,
   FileText,
@@ -86,7 +88,9 @@ export function DashboardApp({
   const [tab, setTab] = useState<DashboardTab>('overview');
   const [editingArticle, setEditingArticle] = useState<Article | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'published' | 'draft' | 'archived'
+  >('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [authError, setAuthError] = useState('');
   const [toast, setToast] = useState('');
@@ -111,7 +115,16 @@ export function DashboardApp({
   const filteredArticles = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return articles.filter((art) => {
-      if (statusFilter !== 'all' && art.status !== statusFilter) return false;
+      const isArchived = resolvePlacementZone(art) === 'archive';
+      if (statusFilter === 'published' && (art.status !== 'published' || isArchived)) {
+        return false;
+      }
+      if (statusFilter === 'draft' && art.status !== 'draft') {
+        return false;
+      }
+      if (statusFilter === 'archived' && !isArchived) {
+        return false;
+      }
       if (categoryFilter !== 'all' && art.categoryId !== categoryFilter) return false;
       if (
         q &&
@@ -125,9 +138,13 @@ export function DashboardApp({
     });
   }, [articles, searchTerm, statusFilter, categoryFilter]);
 
-  const publishedCount = articles.filter((a) => a.status === 'published').length;
+  const publishedCount = articles.filter(
+    (a) => a.status === 'published' && resolvePlacementZone(a) !== 'archive',
+  ).length;
+  const archivedCount = articles.filter(
+    (a) => resolvePlacementZone(a) === 'archive',
+  ).length;
   const draftCount = articles.filter((a) => a.status === 'draft').length;
-  const videoCount = articles.filter((a) => a.hasVideo).length;
 
   const togglePublishStatus = async (art: Article) => {
     const nextStatus = art.status === 'published' ? 'draft' : 'published';
@@ -158,7 +175,30 @@ export function DashboardApp({
         isLead: zone === 'hero',
         updatedAt: serverTimestamp(),
       });
-      setToast(`Posizionamento di "${art.title}" aggiornato.`);
+      setToast(
+        zone === 'archive'
+          ? `"${art.title}" spostato in Archivio (rimosso dalla Prima Pagina).`
+          : `Posizionamento di "${art.title}" aggiornato.`,
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `articles/${art.id}`);
+    }
+  };
+
+  const toggleArchiveArticle = async (art: Article) => {
+    const isArchived = resolvePlacementZone(art) === 'archive';
+    const nextZone: PlacementZone = isArchived ? 'standard' : 'archive';
+    try {
+      await updateDoc(doc(db, 'articles', art.id), {
+        placementZone: nextZone,
+        isLead: false,
+        updatedAt: serverTimestamp(),
+      });
+      setToast(
+        isArchived
+          ? `"${art.title}" ripristinato dall'Archivio.`
+          : `"${art.title}" spostato in Archivio (conservato e rimosso dalla Prima Pagina).`,
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `articles/${art.id}`);
     }
@@ -468,6 +508,7 @@ export function DashboardApp({
                       [
                         { id: 'all', label: 'Tutti' },
                         { id: 'published', label: 'Pubblicati' },
+                        { id: 'archived', label: `Archiviati (${archivedCount})` },
                         { id: 'draft', label: 'Bozze' },
                       ] as const
                     ).map((opt) => (
@@ -475,7 +516,7 @@ export function DashboardApp({
                         key={opt.id}
                         type="button"
                         onClick={() => setStatusFilter(opt.id)}
-                        className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                        className={`px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
                           statusFilter === opt.id
                             ? 'bg-white text-neutral-900 shadow-xs'
                             : 'text-neutral-600 hover:text-neutral-900'
@@ -542,8 +583,17 @@ export function DashboardApp({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100 text-sm">
-                      {filteredArticles.map((art) => (
-                        <tr key={art.id} className="hover:bg-neutral-50/70">
+                      {filteredArticles.map((art) => {
+                        const isArchived = resolvePlacementZone(art) === 'archive';
+                        return (
+                        <tr
+                          key={art.id}
+                          className={
+                            isArchived
+                              ? 'bg-neutral-50/50 hover:bg-neutral-50'
+                              : 'hover:bg-neutral-50/70'
+                          }
+                        >
                           <td className="py-3.5 px-4 max-w-sm">
                             <div className="min-w-0">
                               <button
@@ -556,6 +606,7 @@ export function DashboardApp({
                               <p className="text-xs text-neutral-500">
                                 Di {art.authorName} · {art.readingTimeMinutes} min
                                 {art.breakingLabel ? ` · ${art.breakingLabel}` : ''}
+                                {isArchived ? ' · In Archivio' : ''}
                               </p>
                             </div>
                           </td>
@@ -590,7 +641,11 @@ export function DashboardApp({
                                   : 'text-amber-700 hover:text-amber-900'
                               }`}
                             >
-                              {art.status === 'published' ? 'Pubblicato' : 'Bozza'}
+                              {art.status === 'published'
+                                ? isArchived
+                                  ? 'Archiviato'
+                                  : 'Pubblicato'
+                                : 'Bozza'}
                             </button>
                           </td>
                           <td className="py-3.5 px-4 text-xs text-neutral-500 tabular-nums">
@@ -609,7 +664,7 @@ export function DashboardApp({
                             {formatItalianDate(art.publishedAt || art.updatedAt || art.createdAt)}
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2">
+                            <div className="inline-flex items-center gap-1.5">
                               {art.status === 'published' && (
                                 <button
                                   type="button"
@@ -624,6 +679,26 @@ export function DashboardApp({
                               )}
                               <button
                                 type="button"
+                                onClick={() => toggleArchiveArticle(art)}
+                                title={
+                                  isArchived
+                                    ? "Ripristina dall'archivio"
+                                    : 'Sposta in archivio senza eliminare'
+                                }
+                                className={`p-1.5 transition-colors ${
+                                  isArchived
+                                    ? 'text-amber-700 hover:text-neutral-900'
+                                    : 'text-neutral-500 hover:text-neutral-900'
+                                }`}
+                              >
+                                {isArchived ? (
+                                  <ArchiveRestore className="w-4 h-4" />
+                                ) : (
+                                  <Archive className="w-4 h-4" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => openEditorForExisting(art)}
                                 title="Modifica"
                                 className="p-1.5 text-neutral-500 hover:text-neutral-900"
@@ -633,7 +708,7 @@ export function DashboardApp({
                               <button
                                 type="button"
                                 onClick={() => deleteArticle(art)}
-                                title="Elimina"
+                                title="Elimina definitivamente"
                                 className="p-1.5 text-neutral-400 hover:text-red-700"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -641,7 +716,8 @@ export function DashboardApp({
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 )}
@@ -652,11 +728,24 @@ export function DashboardApp({
             <div className="space-y-8">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 <div className="bg-white border border-neutral-200 p-5">
-                  <p className="text-xs text-neutral-500 mb-1">Articoli Pubblicati</p>
+                  <p className="text-xs text-neutral-500 mb-1">Pubblicati in Prima/Sezioni</p>
                   <p className="text-3xl font-bold text-neutral-950 tabular-nums">
                     {publishedCount}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('archived');
+                    setTab('articles');
+                  }}
+                  className="bg-white border border-neutral-200 p-5 text-left hover:border-neutral-900 transition-colors"
+                >
+                  <p className="text-xs text-neutral-500 mb-1">Articoli in Archivio</p>
+                  <p className="text-3xl font-bold text-neutral-950 tabular-nums">
+                    {archivedCount}
+                  </p>
+                </button>
                 <div className="bg-white border border-neutral-200 p-5">
                   <p className="text-xs text-neutral-500 mb-1">Bozze in Lavorazione</p>
                   <p className="text-3xl font-bold text-neutral-950 tabular-nums">
@@ -667,12 +756,6 @@ export function DashboardApp({
                   <p className="text-xs text-neutral-500 mb-1">Categorie Dinamiche</p>
                   <p className="text-3xl font-bold text-neutral-950 tabular-nums">
                     {categories.length}
-                  </p>
-                </div>
-                <div className="bg-white border border-neutral-200 p-5">
-                  <p className="text-xs text-neutral-500 mb-1">Articoli con Video</p>
-                  <p className="text-3xl font-bold text-neutral-950 tabular-nums">
-                    {videoCount}
                   </p>
                 </div>
               </div>

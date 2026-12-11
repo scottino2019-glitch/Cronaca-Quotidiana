@@ -15,7 +15,8 @@ export type PlacementZone =
   | 'top_grid'
   | 'sidebar_briefs'
   | 'video_spotlight'
-  | 'standard';
+  | 'standard'
+  | 'archive';
 
 export type ThemePreset =
   | 'atlantico'
@@ -151,8 +152,13 @@ export const PLACEMENT_ZONE_META: {
   },
   {
     id: 'standard',
-    label: 'Flusso Categorie & Archivio',
-    description: 'Posizionato nella propria sezione tematica e in archivio.',
+    label: 'Flusso Categorie',
+    description: 'Posizionato nella propria sezione tematica e nelle colonne di sezione.',
+  },
+  {
+    id: 'archive',
+    label: 'Archivio Storico (Nascosto dalla Prima Pagina)',
+    description: 'Conservato in archivio e consultabile nella sezione Archivio senza occupare la Prima Pagina.',
   },
 ];
 
